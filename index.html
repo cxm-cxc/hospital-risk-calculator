@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hospital Use Risk Calculator</title>
+<style>
+  :root {
+    --bg: #f7f8fa; --card: #ffffff; --ink: #1d2430; --muted: #5b6472; --line: #dde1e7;
+    --accent: #00468b; --accent-soft: #e6eef7; --high: #ad002a; --high-soft: #f8e7ec; --mid: #b06a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161c; --card: #1b2129; --ink: #e8ecf1; --muted: #a3acb9; --line: #2e3742;
+      --accent: #6fa8e6; --accent-soft: #1f2d3d; --high: #ef6b84; --high-soft: #3a1e26; --mid: #e0a24a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.45rem; margin: 0 0 4px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 18px 8px; }
+  .field { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .field:first-of-type { border-top: 0; }
+  .field label { font-weight: 600; }
+  .field .hint { grid-column: 1 / -1; color: var(--muted); font-size: .84rem; margin-top: -4px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label { font-weight: 500; padding: 6px 12px; cursor: pointer; border-left: 1px solid var(--line); user-select: none; }
+  .seg label:first-of-type { border-left: 0; }
+  .seg input:checked + label { background: var(--accent); color: #fff; }
+  .seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: -2px; }
+  input[type=number] { width: 88px; padding: 6px 8px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .result { position: sticky; top: 16px; }
+  .big { font-size: 3rem; font-weight: 700; line-height: 1.1; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+  .ci { color: var(--muted); margin: 2px 0 14px; font-variant-numeric: tabular-nums; }
+  .bar { position: relative; height: 14px; border-radius: 7px; background: var(--accent-soft); margin: 18px 0 30px; }
+  .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: var(--accent); transition: width .2s; }
+  .bar .avg { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--ink); }
+  .bar .avg span { position: absolute; top: 22px; left: -1px; white-space: nowrap; font-size: .78rem; color: var(--muted); }
+  .ratio { font-weight: 600; }
+  .note { color: var(--muted); font-size: .86rem; }
+  .warn { background: var(--high-soft); color: var(--ink); border-radius: 8px; padding: 8px 10px; font-size: .86rem; margin: 8px 0 12px; }
+  details { margin-top: 20px; }
+  summary { cursor: pointer; font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 8px 0; }
+  td, th { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  footer { margin-top: 28px; color: var(--muted); font-size: .82rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Persistently high hospital use: risk calculator</h1>
+  <p class="sub">Middle-aged and older adults (45 years and over) living in the community in China. Estimates the probability of following a persistently high hospital-use trajectory over about 12 years of follow-up.</p>
+
+  <div class="grid">
+    <form class="card" id="f" autocomplete="off" onsubmit="return false">
+      <div class="field">
+        <label for="age">Age (years)</label>
+        <input type="number" id="age" min="45" max="100" step="1" value="60" inputmode="numeric">
+        <div class="hint">45 to 100. Few participants were older than 90, so estimates above 90 are less certain.</div>
+      </div>
+      <div class="field">
+        <label>Region of residence</label>
+        <div class="seg" role="radiogroup" aria-label="Region">
+          <input type="radio" name="region" id="r1" value="East" checked><label for="r1">East</label>
+          <input type="radio" name="region" id="r2" value="Central"><label for="r2">Central</label>
+          <input type="radio" name="region" id="r3" value="West"><label for="r3">West</label>
+        </div>
+        <div class="hint" id="provhint"></div>
+      </div>
+      <div class="field">
+        <label>Hypertension</label>
+        <div class="seg"><input type="radio" name="hibpe" id="h0" value="0" checked><label for="h0">No</label><input type="radio" name="hibpe" id="h1" value="1"><label for="h1">Yes</label></div>
+        <div class="hint">Ever told by a doctor.</div>
+      </div>
+      <div class="field">
+        <label>Heart disease</label>
+        <div class="seg"><input type="radio" name="hearte" id="c0" value="0" checked><label for="c0">No</label><input type="radio" name="hearte" id="c1" value="1"><label for="c1">Yes</label></div>
+        <div class="hint">Heart attack, coronary heart disease, angina, heart failure or other heart problems, ever told by a doctor.</div>
+      </div>
+      <div class="field">
+        <label>Asthma</label>
+        <div class="seg"><input type="radio" name="asthmae" id="a0" value="0" checked><label for="a0">No</label><input type="radio" name="asthmae" id="a1" value="1"><label for="a1">Yes</label></div>
+        <div class="hint">Ever told by a doctor.</div>
+      </div>
+      <div class="field">
+        <label>Self-rated health</label>
+        <div class="seg">
+          <input type="radio" name="srh" id="s0" value="Good" checked><label for="s0">Good</label>
+          <input type="radio" name="srh" id="s1" value="Fair"><label for="s1">Fair</label>
+          <input type="radio" name="srh" id="s2" value="Poor"><label for="s2">Poor</label>
+        </div>
+        <div class="hint">Good = very good or good; Poor = poor or very poor.</div>
+      </div>
+      <div class="field">
+        <label>Hospitalized in the past year</label>
+        <div class="seg"><input type="radio" name="hosp" id="p0" value="0" checked><label for="p0">No</label><input type="radio" name="hosp" id="p1" value="1"><label for="p1">Yes</label></div>
+        <div class="hint">Any inpatient admission in the last 12 months.</div>
+      </div>
+      <div class="field">
+        <label>Outpatient visit in the past month</label>
+        <div class="seg"><input type="radio" name="outpt" id="o0" value="0" checked><label for="o0">No</label><input type="radio" name="outpt" id="o1" value="1"><label for="o1">Yes</label></div>
+        <div class="hint">Any outpatient or clinic visit in the last month.</div>
+      </div>
+    </form>
+
+    <section class="card result" aria-live="polite">
+      <div class="note">Predicted probability</div>
+      <div class="big" id="pct">-</div>
+      <div class="ci" id="ci"></div>
+      <div class="bar" aria-hidden="true"><div class="fill" id="fill"></div><div class="avg" id="avg"><span>Cohort average 12.9%</span></div></div>
+      <p><span class="ratio" id="ratio"></span></p>
+      <div class="warn" id="hb0warn" hidden>For people without a hospitalization in the past year, the model separates higher- and lower-risk individuals only moderately (optimism-corrected C statistic 0.695 in a separate analysis restricted to this group). Use the estimate as a guide for follow-up, not as a firm prediction.</div>
+      <p class="note">The interval reflects uncertainty in the model coefficients only. It does not include individual-level variation.</p>
+    </section>
+  </div>
+
+  <details>
+    <summary>About this model</summary>
+    <p><b>Data.</b> China Health and Retirement Longitudinal Study, 14,590 adults aged 45 years and over at the 2011 baseline, with self-reported hospitalization in the past year at 3 or more of 5 waves (2011 to the 2021-2023 wave). Group-based trajectory modeling identified a stable low group (87.1%) and a persistently high group (12.9%).</p>
+    <p><b>Model.</b> Logistic regression with 8 baseline predictors selected by LASSO across 20 multiply imputed datasets, coefficients pooled by Rubin's rules. Age enters as a restricted cubic spline with knots at 47, 57 and 71 years.</p>
+    <p><b>Performance.</b> Full 12-predictor model: optimism-corrected C statistic 0.789 and calibration slope 0.99 (500 bootstrap samples). Internal-external validation by region: C statistic 0.779 (East), 0.792 (Central) and 0.784 (West). This 8-predictor version lost 0.005 in C statistic. Risk in eastern China was somewhat overestimated at the highest predicted values.</p>
+    <p><b>Intended use.</b> Research and planning of community follow-up, such as identifying people who may benefit from care coordination. It is not a diagnostic tool and has not been validated outside China or in prospective use.</p>
+    <p><b>Offline use.</b> This page is a single file that runs entirely in the browser and sends no data anywhere. Save it with Ctrl+S (or Save page in a phone browser) and open the saved file to use it without an internet connection.</p>
+    <table>
+      <thead><tr><th>Predictor</th><th class="num">Coefficient</th></tr></thead>
+      <tbody id="coefs"></tbody>
+    </table>
+  </details>
+
+  <footer id="selftest"></footer>
+</main>
+
+<script>
+const P = {"coef":[-5.77743079022821,0.443367894645578,-0.25953539107144,0.201777075365602,0.433555389308682,0.341298272624623,0.606636372779846,0.873275153031102,0.340902665115916,0.763346172249876,2.37543366748873,0.34422818221473],"names":["(Intercept)","age10","age10_s1","regionCentral","regionWest","hibpe","hearte","asthmae","srh3Fair","srh3Poor","hosp_base","outpt_1m"],"V":[[0.242202283703663,-0.0444827466747737,0.0484680890302984,-0.00239838793981611,-0.00255526257446822,0.00129770090966288,0.00101074243110253,0.000848011053625342,-0.00444325551748166,-0.00310177478174558,-0.00135656467576016,-0.000655320875563136],[-0.0444827466747737,0.00845233522219564,-0.00935050569115802,-3.26222628747998e-05,2.58843990011704e-06,-0.000408437625401738,-0.000218856168568091,-0.000217347980992843,-0.000143883261141067,-0.00033018436667534,0.000110417911465644,1.37885539667062e-05],[0.0484680890302984,-0.00935050569115802,0.0116195779031562,0.000103157397974084,6.07939019673935e-05,0.000242703247660216,0.000193559319292477,-8.80921931894358e-06,0.000115020630468496,0.000261192685737609,-0.000129537839083758,2.24666438834852e-05],[-0.00239838793981611,-3.26222628747998e-05,0.000103157397974084,0.00514547185813836,0.00280552573957393,0.000169056087065225,-0.00012462938796097,2.20029170316436e-06,-0.000300050603875983,-0.000416522679453226,-3.36004685920445e-05,4.91184401250922e-05],[-0.00255526257446822,2.58843990011704e-06,6.07939019673935e-05,0.00280552573957393,0.00482132872134909,0.000254293354692591,-4.99643905902185e-05,-1.72400391158381e-05,-0.000372990365122747,-0.000515753460679782,-9.47310776489565e-05,9.26835363806309e-05],[0.00129770090966288,-0.000408437625401738,0.000242703247660216,0.000169056087065225,0.000254293354692591,0.00374368334508229,-0.0009349104048935,0.00012991198106594,-0.000200651671517742,-0.000418990117777554,1.78383021369297e-05,-3.44345435850812e-06],[0.00101074243110253,-0.000218856168568091,0.000193559319292477,-0.00012462938796097,-4.99643905902185e-05,-0.0009349104048935,0.00542102265123357,-0.00028985564115448,-0.000316064773123485,-0.000799591744964006,0.000109694582463481,-0.000146040772110857],[0.000848011053625342,-0.000217347980992843,-8.80921931894358e-06,2.20029170316436e-06,-1.72400391158381e-05,0.00012991198106594,-0.00028985564115448,0.0107901573311117,-0.0002642850142891,-0.000726165113629315,0.000291635384389246,-9.4141294534796e-05],[-0.00444325551748166,-0.000143883261141067,0.000115020630468496,-0.000300050603875983,-0.000372990365122747,-0.000200651671517742,-0.000316064773123485,-0.0002642850142891,0.00738872098595906,0.0058357086251322,-0.000111834567298359,-0.000313267172168985],[-0.00310177478174558,-0.00033018436667534,0.000261192685737609,-0.000416522679453226,-0.000515753460679782,-0.000418990117777554,-0.000799591744964006,-0.000726165113629315,0.0058357086251322,0.00814103676107649,-0.000370332503830412,-0.00096157167255982],[-0.00135656467576016,0.000110417911465644,-0.000129537839083758,-3.36004685920445e-05,-9.47310776489565e-05,1.78383021369297e-05,0.000109694582463481,0.000291635384389246,-0.000111834567298359,-0.000370332503830412,0.0045821341939198,-0.000137391259772122],[-0.000655320875563136,1.37885539667062e-05,2.24666438834852e-05,4.91184401250922e-05,9.26835363806309e-05,-3.44345435850812e-06,-0.000146040772110857,-9.4141294534796e-05,-0.000313267172168985,-0.00096157167255982,-0.000137391259772122,0.00432798655048289]],"knots":[4.7,5.7,7.1],"cases":[{"age":45,"region":"East","hibpe":0,"hearte":0,"asthmae":0,"srh":"Good","hosp":0,"outpt":0,"expect":[0.0222638564688473,0.0178823179408797,0.0276886958149438]},{"age":58,"region":"Central","hibpe":1,"hearte":0,"asthmae":0,"srh":"Fair","hosp":0,"outpt":1,"expect":[0.115312762876589,0.0975634999517301,0.135805135682496]},{"age":67,"region":"West","hibpe":1,"hearte":1,"asthmae":0,"srh":"Poor","hosp":0,"outpt":0,"expect":[0.279840516745514,0.246302920316454,0.316029917278592]},{"age":72,"region":"West","hibpe":1,"hearte":1,"asthmae":1,"srh":"Poor","hosp":1,"outpt":1,"expect":[0.937568408395912,0.9192969565125,0.951919495762436]},{"age":85,"region":"East","hibpe":0,"hearte":1,"asthmae":0,"srh":"Fair","hosp":1,"outpt":0,"expect":[0.610413588769062,0.537680091329573,0.678545480062277]},{"age":90,"region":"Central","hibpe":0,"hearte":0,"asthmae":1,"srh":"Good","hosp":0,"outpt":1,"expect":[0.198584168885392,0.14456056261005,0.266507091925613]}]};
+const PROV = {
+  East: "Beijing, Tianjin, Hebei, Liaoning, Shanghai, Jiangsu, Zhejiang, Fujian, Shandong, Guangdong, Hainan",
+  Central: "Shanxi, Jilin, Heilongjiang, Anhui, Jiangxi, Henan, Hubei, Hunan",
+  West: "Inner Mongolia, Guangxi, Chongqing, Sichuan, Guizhou, Yunnan, Tibet, Shaanxi, Gansu, Qinghai, Ningxia, Xinjiang"
+};
+const pos3 = v => v > 0 ? v * v * v : 0;
+// Restricted cubic spline, same as Hmisc::rcspline.eval(norm = 2) with 3 knots
+function rcs1(x, k) {
+  const [k1, k2, k3] = k;
+  return (pos3(x - k1) - pos3(x - k2) * (k3 - k1) / (k3 - k2) + pos3(x - k3) * (k2 - k1) / (k3 - k2)) / ((k3 - k1) * (k3 - k1));
+}
+function xrow(c) {
+  const a = c.age / 10;
+  return [1, a, rcs1(a, P.knots), c.region === "Central" ? 1 : 0, c.region === "West" ? 1 : 0,
+          +c.hibpe, +c.hearte, +c.asthmae, c.srh === "Fair" ? 1 : 0, c.srh === "Poor" ? 1 : 0, +c.hosp, +c.outpt];
+}
+const expit = z => 1 / (1 + Math.exp(-z));
+function predict(c) {
+  const x = xrow(c);
+  let lp = 0; x.forEach((v, i) => lp += v * P.coef[i]);
+  let q = 0; for (let i = 0; i < x.length; i++) for (let j = 0; j < x.length; j++) q += x[i] * P.V[i][j] * x[j];
+  const se = Math.sqrt(q);
+  return [expit(lp), expit(lp - 1.96 * se), expit(lp + 1.96 * se)];
+}
+const val = n => document.querySelector(`input[name=${n}]:checked`).value;
+const pct = v => (100 * v).toFixed(v < 0.1 ? 1 : 0) + "%";
+const AVG = 0.129;
+function update() {
+  const ageEl = document.getElementById("age");
+  const age = Number(ageEl.value);
+  if (ageEl.value.trim() === "" || !isFinite(age) || age < 45 || age > 100) {
+    document.getElementById("pct").textContent = "–";
+    document.getElementById("ci").textContent = "Enter an age from 45 to 100.";
+    document.getElementById("fill").style.width = "0%";
+    document.getElementById("ratio").textContent = "";
+    document.getElementById("hb0warn").hidden = true;
+    document.getElementById("provhint").textContent = PROV[val("region")];
+    return;
+  }
+  const c = { age, region: val("region"), hibpe: val("hibpe"), hearte: val("hearte"), asthmae: val("asthmae"), srh: val("srh"), hosp: val("hosp"), outpt: val("outpt") };
+  const [p, lo, hi] = predict(c);
+  document.getElementById("pct").textContent = pct(p);
+  document.getElementById("ci").textContent = "95% CI " + pct(lo) + " to " + pct(hi);
+  document.getElementById("fill").style.width = (100 * p) + "%";
+  document.getElementById("fill").style.background = p >= 2 * AVG ? "var(--high)" : "var(--accent)";
+  const r = p / AVG;
+  document.getElementById("ratio").textContent = r >= 1.1 ? `${r.toFixed(1)} times the cohort average`
+    : r <= 0.9 ? `${(1 / r).toFixed(1)} times lower than the cohort average` : "Close to the cohort average";
+  document.getElementById("hb0warn").hidden = c.hosp !== "0";
+  document.getElementById("provhint").textContent = PROV[c.region];
+}
+document.getElementById("avg").style.left = (100 * AVG) + "%";
+document.getElementById("f").addEventListener("input", update);
+const LAB = ["Intercept", "Age, per 10 years (linear term)", "Age, spline term", "Region: Central (vs East)", "Region: West (vs East)",
+  "Hypertension", "Heart disease", "Asthma", "Self-rated health: fair (vs good)", "Self-rated health: poor (vs good)",
+  "Hospitalized in the past year", "Outpatient visit in the past month"];
+document.getElementById("coefs").innerHTML = P.coef.map((b, i) => `<tr><td>${LAB[i]}</td><td class="num">${b.toFixed(4)}</td></tr>`).join("");
+// Self-test against predictions computed in R
+let maxd = 0;
+P.cases.forEach(cs => { const e = predict(cs); for (let i = 0; i < 3; i++) maxd = Math.max(maxd, Math.abs(e[i] - cs.expect[i])); });
+document.getElementById("selftest").textContent = maxd < 1e-9 ? "Model check passed." : "Model check failed: maximum difference " + maxd.toExponential(2);
+update();
+</script>
+</body>
+</html>
