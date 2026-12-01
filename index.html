@@ -56,7 +56,7 @@
 <body>
 <main>
   <h1>Persistently high hospital use: risk calculator</h1>
-  <p class="sub">Middle-aged and older adults (45 years and over) living in the community in China. Estimates the probability of following a persistently high hospital-use trajectory over about 12 years of follow-up.</p>
+  <p class="sub">Middle-aged and older adults (45 years and over) living in the community in China. Estimates the probability of following a persistently high hospital-use trajectory over up to 12 years of follow-up.</p>
 
   <div class="grid">
     <form class="card" id="f" autocomplete="off" onsubmit="return false">
@@ -124,8 +124,8 @@
   <details>
     <summary>About this model</summary>
     <p><b>Data.</b> China Health and Retirement Longitudinal Study, 14,590 adults aged 45 years and over at the 2011 baseline, with self-reported hospitalization in the past year at 3 or more of 5 waves (2011 to the 2021-2023 wave). Group-based trajectory modeling identified a stable low group (87.1%) and a persistently high group (12.9%).</p>
-    <p><b>Model.</b> Logistic regression with 8 baseline predictors selected by LASSO across 20 multiply imputed datasets, coefficients pooled by Rubin's rules. Age enters as a restricted cubic spline with knots at 47, 57 and 71 years.</p>
-    <p><b>Performance.</b> Full 12-predictor model: optimism-corrected C statistic 0.789 and calibration slope 0.99 (500 bootstrap samples). Internal-external validation by region: C statistic 0.779 (East), 0.792 (Central) and 0.784 (West). This 8-predictor version lost 0.005 in C statistic. Risk in eastern China was somewhat overestimated at the highest predicted values.</p>
+    <p><b>Model.</b> Logistic regression with 8 baseline predictors, simplified from the 12 predictors selected by LASSO across 20 multiply imputed datasets, coefficients pooled by Rubin's rules. Age enters as a restricted cubic spline with knots at 47, 57 and 71 years.</p>
+    <p><b>Performance.</b> Full 12-predictor model: optimism-corrected C statistic 0.789 and calibration slope 0.99 (500 bootstrap samples). Internal-external validation by region: C statistic 0.779 (East), 0.792 (Central) and 0.784 (West). This 8-predictor version had an apparent C statistic of 0.788, against 0.794 for the full model. In regional validation, risk was overestimated in eastern China and underestimated in western China (calibration intercepts -0.31 and 0.32), so local recalibration is advisable.</p>
     <p><b>Intended use.</b> Research and planning of community follow-up, such as identifying people who may benefit from care coordination. It is not a diagnostic tool and has not been validated outside China or in prospective use.</p>
     <p><b>Offline use.</b> This page is a single file that runs entirely in the browser and sends no data anywhere. Save it with Ctrl+S (or Save page in a phone browser) and open the saved file to use it without an internet connection.</p>
     <table>
